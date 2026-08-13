@@ -1,5 +1,7 @@
 """Scrape and index parity enforcement documents from DOL, CMS, and ParityTrack."""
 
+import asyncio
+
 import httpx
 from bs4 import BeautifulSoup
 from .parity_search import index_document
@@ -78,7 +80,7 @@ async def scrape_paritytrack_enforcement() -> int:
 async def scrape_paritytrack_state(state: str) -> int:
     """Scrape a specific state's parity page from ParityTrack."""
     count = 0
-    url = f"https://www.paritytrack.org/{state}/"
+    url = f"https://www.paritytrack.org/reports/{state}/"
 
     try:
         resp = await _http.get(url)
@@ -109,7 +111,7 @@ async def scrape_paritytrack_state(state: str) -> int:
 async def scrape_dol_parity_page() -> int:
     """Scrape the DOL MHPAEA main page for enforcement information."""
     count = 0
-    url = "https://www.dol.gov/agencies/ebsa/laws-and-regulations/laws/mental-health-parity"
+    url = "https://www.dol.gov/agencies/ebsa/laws-and-regulations/laws/mental-health-and-substance-use-disorder-parity"
 
     try:
         resp = await _http.get(url)
@@ -145,14 +147,34 @@ async def run_full_scrape() -> dict:
     results["paritytrack_enforcement"] = await scrape_paritytrack_enforcement()
     results["dol"] = await scrape_dol_parity_page()
 
-    # Scrape top states known for enforcement
-    priority_states = [
-        "california", "new-york", "massachusetts", "colorado",
-        "connecticut", "oregon", "illinois", "delaware",
-        "maryland", "minnesota",
-    ]
-    for state in priority_states:
-        count = await scrape_paritytrack_state(state)
-        results["paritytrack_states"] += count
+    # ALL fifty states, not a hand-picked ten.
+    #
+    # This used to iterate a hardcoded "priority_states" list of ten while
+    # PARITYTRACK_STATES right above it held all fifty. The result was a corpus
+    # of twelve documents — those ten profiles, the DOL page, and one
+    # enforcement action — behind a server that describes itself as "the only
+    # searchable parity enforcement database".
+    #
+    # Twelve breaks the premise of semantic search. A top-3-of-12 query returns
+    # a quarter of everything held, so the results look responsive to the
+    # question while being close to a fixed list. Someone in Idaho or Alabama
+    # got a confidently ranked answer assembled entirely from other states,
+    # with nothing in the response saying their own was never indexed.
+    failed: list[str] = []
+    for state in PARITYTRACK_STATES:
+        try:
+            count = await scrape_paritytrack_state(state)
+            results["paritytrack_states"] += count
+        except Exception as exc:  # noqa: BLE001
+            # One unreachable state must not abandon the other forty-nine, but
+            # it must not vanish either: a silent skip is how a corpus quietly
+            # shrinks back toward the old dozen with nobody noticing.
+            failed.append(f"{state}: {type(exc).__name__}")
+        # Deliberate pacing. Fifty sequential fetches at full tilt against a
+        # small non-profit's site is rude, and rudeness gets this box blocked.
+        await asyncio.sleep(0.5)
+
+    results["states_attempted"] = len(PARITYTRACK_STATES)
+    results["states_failed"] = failed
 
     return results

@@ -17,6 +17,60 @@ mcp = FastMCP(
 )
 
 
+@mcp.resource("docs://about")
+async def about() -> str:
+    """About this MCP server and its data sources."""
+    return (
+        "Parity Enforcement Search MCP Server\n\n"
+        "Search mental health parity (MHPAEA) enforcement documents. The only "
+        "searchable parity enforcement database available.\n\n"
+        "Data Sources:\n"
+        "- DOL/EBSA Reports to Congress on MHPAEA enforcement\n"
+        "- CMS enforcement letters and actions\n"
+        "- State-level parity enforcement actions\n"
+        "- ParityTrack state parity law profiles and enforcement data\n\n"
+        "Powered by Qdrant vector search for semantic document matching.\n\n"
+        "Use Cases:\n"
+        "- Find parity violation precedent for MHPAEA compliance arguments\n"
+        "- Identify NQTL (non-quantitative treatment limitation) violations\n"
+        "- Document insurer patterns of behavioral health discrimination\n"
+        "- Research state-level parity enforcement actions\n\n"
+        "Tools:\n"
+        "- search_parity_enforcement: Semantic search over enforcement documents\n"
+        "- index_enforcement_data: Scrape and index enforcement documents\n"
+        "- parity_database_status: Check database indexing status\n"
+    )
+
+
+@mcp.prompt()
+async def nqtl_violation_research(nqtl_type: str = "prior authorization", condition: str = "substance use disorder") -> str:
+    """Research NQTL parity violations for a specific treatment limitation type."""
+    return (
+        f"Research parity violations related to {nqtl_type} for {condition}.\n\n"
+        f"1. Search enforcement documents: search_parity_enforcement "
+        f"query='NQTL {nqtl_type} {condition} parity violation'\n"
+        f"2. Search for federal enforcement: search_parity_enforcement "
+        f"query='{nqtl_type} behavioral health discrimination' doc_type='federal_enforcement'\n"
+        f"3. Search for state actions: search_parity_enforcement "
+        f"query='{nqtl_type} {condition}' doc_type='state_enforcement'\n\n"
+        f"Identify enforcement precedent showing that applying {nqtl_type} more "
+        f"stringently to {condition} than to medical/surgical conditions violates MHPAEA."
+    )
+
+
+@mcp.prompt()
+async def state_parity_profile(state: str = "CALIFORNIA") -> str:
+    """Get a state's mental health parity enforcement profile."""
+    return (
+        f"Research mental health parity enforcement in {state}.\n\n"
+        f"1. Search for state profile: search_parity_enforcement "
+        f"query='parity law enforcement' state='{state}' doc_type='state_profile'\n"
+        f"2. Search for state enforcement actions: search_parity_enforcement "
+        f"query='enforcement action violation' state='{state}' doc_type='state_enforcement'\n\n"
+        f"Summarize {state}'s parity laws, enforcement history, and any notable actions."
+    )
+
+
 @mcp.tool()
 async def search_parity_enforcement(
     query: str,
